@@ -1,4 +1,3 @@
-// Prisma Schema for Track-Yr-Life Backend
 
 generator client {
   provider = "prisma-client-js"
@@ -10,9 +9,8 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-
 // ============================================
-// USER MANAGEMENT
+// AUTHENTICATION & USER MANAGEMENT
 // ============================================
 
 model User {
@@ -21,30 +19,27 @@ model User {
   password  String   // Will be hashed with bcrypt
   firstName String?  @map("first_name")
   lastName  String?  @map("last_name")
-  
+
   // Account status
   isActive       Boolean  @default(true) @map("is_active")
   emailVerified  Boolean  @default(false) @map("email_verified")
   emailVerifiedAt DateTime? @map("email_verified_at")
-  
+
   // Security
   lastLoginAt    DateTime? @map("last_login_at")
   passwordChangedAt DateTime? @map("password_changed_at")
-  
+
   // Timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
-  
+
   // Relations
   refreshTokens RefreshToken[]
-  
+  restaurants   Restaurant[]     // Restaurants owned/managed by this user
+
   @@map("users")
   @@index([email])
 }
-
-// ============================================
-// AUTHENTICATION
-// ============================================
 
 model RefreshToken {
   id        String   @id @default(cuid())
@@ -52,11 +47,396 @@ model RefreshToken {
   userId    String   @map("user_id")
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
-  
+
   // Relations
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+
   @@map("refresh_tokens")
   @@index([userId])
   @@index([expiresAt])
+}
+
+// ============================================
+// RESTAURANT CONFIGURATION
+// ============================================
+
+model Restaurant {
+  id                    String           @id @default(cuid())
+  ownerId               String           @map("owner_id") // Link to User who owns/manages this restaurant
+  owner                 User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  name                  String
+  slug                  String           @unique
+  description           String?
+  phone                 String
+  email                 String?
+  address               String
+  city                  String
+  state                 String
+  zipCode               String           @map("zip_code")
+
+  // Operational Settings
+  isActive              Boolean          @default(true) @map("is_active")
+  defaultPickupTimeMin  Int              @default(25) @map("default_pickup_time_min") // Minutes
+  defaultDeliveryTimeMin Int             @default(45) @map("default_delivery_time_min") // Minutes
+
+  // AI Configuration
+  aiGreetingMessage     String?          @map("ai_greeting_message")
+  aiVoiceId             String?          @map("ai_voice_id") // ElevenLabs voice ID
+
+  // Relationships
+  menuCategories        MenuCategory[]
+  deliveryZones         DeliveryZone[]
+  orders                Order[]
+
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+
+  @@map("restaurants")
+  @@index([ownerId])
+  @@index([slug])
+}
+
+// ============================================
+// MENU MANAGEMENT
+// ============================================
+
+model MenuCategory {
+  id            String       @id @default(cuid())
+  restaurantId  String       @map("restaurant_id")
+  restaurant    Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  name          String
+  description   String?
+  displayOrder  Int          @default(0) @map("display_order")
+  isActive      Boolean      @default(true) @map("is_active")
+
+  // Relationships
+  menuItems     MenuItem[]
+
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@map("menu_categories")
+  @@index([restaurantId])
+}
+
+model MenuItem {
+  id              String              @id @default(cuid())
+  categoryId      String              @map("category_id")
+  category        MenuCategory        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  name            String
+  description     String?
+  basePrice       Decimal             @db.Decimal(10, 2) @map("base_price")
+
+  // Item attributes
+  isAvailable     Boolean             @default(true) @map("is_available")
+  isPopular       Boolean             @default(false) @map("is_popular")
+  displayOrder    Int                 @default(0) @map("display_order")
+
+  // AI Recognition
+  aliases         String[]            // Alternative names for voice recognition
+
+  // Relationships
+  modifierGroups  ModifierGroup[]
+  orderItems      OrderItem[]
+
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  @@map("menu_items")
+  @@index([categoryId])
+}
+
+model ModifierGroup {
+  id              String       @id @default(cuid())
+  menuItemId      String       @map("menu_item_id")
+  menuItem        MenuItem     @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  name            String       // e.g., "Size", "Toppings", "Extras"
+  type            ModifierType @default(SINGLE_SELECT)
+  isRequired      Boolean      @default(false) @map("is_required")
+  displayOrder    Int          @default(0) @map("display_order")
+
+  // Relationships
+  modifiers       Modifier[]
+
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  @@map("modifier_groups")
+  @@index([menuItemId])
+}
+
+model Modifier {
+  id              String              @id @default(cuid())
+  modifierGroupId String              @map("modifier_group_id")
+  modifierGroup   ModifierGroup       @relation(fields: [modifierGroupId], references: [id], onDelete: Cascade)
+
+  name            String              // e.g., "Large", "Extra Cheese", "No Onions"
+  priceModifier   Decimal             @db.Decimal(10, 2) @default(0.00) @map("price_modifier") // Add/subtract from base price
+  isDefault       Boolean             @default(false) @map("is_default")
+  displayOrder    Int                 @default(0) @map("display_order")
+
+  // Relationships
+  orderItemModifiers OrderItemModifier[]
+
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  @@map("modifiers")
+  @@index([modifierGroupId])
+}
+
+// ============================================
+// DELIVERY ZONES
+// ============================================
+
+model DeliveryZone {
+  id            String       @id @default(cuid())
+  restaurantId  String       @map("restaurant_id")
+  restaurant    Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  zipCode       String       @map("zip_code")
+  isActive      Boolean      @default(true) @map("is_active")
+  deliveryFee   Decimal      @db.Decimal(10, 2) @default(0.00) @map("delivery_fee")
+  minOrderAmount Decimal?    @db.Decimal(10, 2) @map("min_order_amount")
+
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@map("delivery_zones")
+  @@unique([restaurantId, zipCode])
+  @@index([restaurantId])
+  @@index([zipCode])
+}
+
+// ============================================
+// CUSTOMER MANAGEMENT
+// ============================================
+
+model Customer {
+  id            String             @id @default(cuid())
+
+  // Contact Information
+  phone         String?            @unique
+  email         String?            @unique
+  name          String?
+
+  // Customer Type
+  isGuest       Boolean            @default(true) @map("is_guest") // true for POC anonymous orders
+
+  // Metadata
+  lastOrderAt   DateTime?          @map("last_order_at")
+  totalOrders   Int                @default(0) @map("total_orders")
+
+  // Relationships
+  orders        Order[]
+  addresses     CustomerAddress[]
+
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  @@map("customers")
+  @@index([phone])
+  @@index([email])
+}
+
+model CustomerAddress {
+  id              String       @id @default(cuid())
+  customerId      String       @map("customer_id")
+  customer        Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  label           String?      // e.g., "Home", "Work"
+  addressLine1    String       @map("address_line1")
+  addressLine2    String?      @map("address_line2")
+  city            String
+  state           String
+  zipCode         String       @map("zip_code")
+
+  isDefault       Boolean      @default(false) @map("is_default")
+
+  // Relationships
+  orders          Order[]
+
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  @@map("customer_addresses")
+  @@index([customerId])
+  @@index([zipCode])
+}
+
+// ============================================
+// ORDER MANAGEMENT
+// ============================================
+
+model Order {
+  id                String          @id @default(cuid())
+  restaurantId      String          @map("restaurant_id")
+  restaurant        Restaurant      @relation(fields: [restaurantId], references: [id])
+
+  customerId        String?         @map("customer_id")
+  customer          Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  customerAddressId String?         @map("customer_address_id")
+  customerAddress   CustomerAddress? @relation(fields: [customerAddressId], references: [id], onDelete: SetNull)
+
+  // Order Details
+  orderNumber       String          @unique @map("order_number") // Display-friendly order number
+  orderType         OrderType       @map("order_type")
+  status            OrderStatus     @default(PENDING)
+
+  // Delivery Information (for orders without saved address)
+  deliveryZipCode   String?         @map("delivery_zip_code")
+  deliveryAddress   String?         @map("delivery_address")
+
+  // Pricing
+  subtotal          Decimal         @db.Decimal(10, 2)
+  deliveryFee       Decimal         @db.Decimal(10, 2) @default(0.00) @map("delivery_fee")
+  tax               Decimal         @db.Decimal(10, 2) @default(0.00)
+  total             Decimal         @db.Decimal(10, 2)
+
+  // Timing
+  estimatedPickupTime DateTime?     @map("estimated_pickup_time")
+  estimatedDeliveryTime DateTime?   @map("estimated_delivery_time")
+
+  // Special Instructions
+  specialInstructions String?       @map("special_instructions")
+
+  // Relationships
+  orderItems        OrderItem[]
+  conversation      Conversation?
+
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  @@map("orders")
+  @@index([restaurantId])
+  @@index([customerId])
+  @@index([orderNumber])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id              String              @id @default(cuid())
+  orderId         String              @map("order_id")
+  order           Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  menuItemId      String              @map("menu_item_id")
+  menuItem        MenuItem            @relation(fields: [menuItemId], references: [id])
+
+  quantity        Int                 @default(1)
+  unitPrice       Decimal             @db.Decimal(10, 2) @map("unit_price")
+  totalPrice      Decimal             @db.Decimal(10, 2) @map("total_price")
+
+  specialInstructions String?         @map("special_instructions")
+
+  // Relationships
+  modifiers       OrderItemModifier[]
+
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  @@map("order_items")
+  @@index([orderId])
+  @@index([menuItemId])
+}
+
+model OrderItemModifier {
+  id              String       @id @default(cuid())
+  orderItemId     String       @map("order_item_id")
+  orderItem       OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  modifierId      String       @map("modifier_id")
+  modifier        Modifier     @relation(fields: [modifierId], references: [id])
+
+  priceModifier   Decimal      @db.Decimal(10, 2) @map("price_modifier") // Snapshot at order time
+
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@map("order_item_modifiers")
+  @@index([orderItemId])
+  @@index([modifierId])
+}
+
+// ============================================
+// CONVERSATION TRACKING
+// ============================================
+
+model Conversation {
+  id              String            @id @default(cuid())
+  orderId         String            @unique @map("order_id")
+  order           Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Conversation metadata
+  conversationId  String?           @map("conversation_id") // ElevenLabs conversation ID
+  duration        Int?              // Duration in seconds
+
+  // Full transcript
+  transcript      ConversationMessage[]
+
+  // Session metadata
+  userAgent       String?           @map("user_agent")
+  ipAddress       String?           @map("ip_address")
+
+  startedAt       DateTime          @default(now()) @map("started_at")
+  endedAt         DateTime?         @map("ended_at")
+
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  @@map("conversations")
+  @@index([orderId])
+}
+
+model ConversationMessage {
+  id              String       @id @default(cuid())
+  conversationId  String       @map("conversation_id")
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role            MessageRole  // AI or USER
+  content         String       @db.Text
+  timestamp       DateTime     @default(now())
+
+  // Audio metadata (optional)
+  audioUrl        String?      @map("audio_url")
+  audioDuration   Int?         @map("audio_duration") // Milliseconds
+
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  @@map("conversation_messages")
+  @@index([conversationId])
+  @@index([timestamp])
+}
+
+// ============================================
+// ENUMS
+// ============================================
+
+enum OrderType {
+  PICKUP
+  DELIVERY
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  COMPLETED
+  CANCELLED
+}
+
+enum ModifierType {
+  SINGLE_SELECT   // Radio button (e.g., size)
+  MULTI_SELECT    // Checkboxes (e.g., toppings)
+}
+
+enum MessageRole {
+  AI
+  USER
+  SYSTEM
 }
