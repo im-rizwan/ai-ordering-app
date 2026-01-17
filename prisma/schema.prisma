@@ -13,12 +13,18 @@ datasource db {
 // AUTHENTICATION & USER MANAGEMENT
 // ============================================
 
+enum UserRole {
+  SUPER_ADMIN
+  RESTAURANT_OWNER
+}
+
 model User {
   id        String   @id @default(cuid())
   email     String   @unique
   password  String   // Will be hashed with bcrypt
   firstName String?  @map("first_name")
   lastName  String?  @map("last_name")
+  role      UserRole @default(RESTAURANT_OWNER)
 
   // Account status
   isActive       Boolean  @default(true) @map("is_active")
@@ -83,6 +89,8 @@ model Restaurant {
   // AI Configuration
   aiGreetingMessage     String?          @map("ai_greeting_message")
   aiVoiceId             String?          @map("ai_voice_id") // ElevenLabs voice ID
+  aiKnowledgeBaseId     String?          @map("ai_knowledge_base_id") // ElevenLabs knowledge base document ID
+  aiKnowledgeBaseUpdatedAt DateTime?     @map("ai_knowledge_base_updated_at") // Last sync time
 
   // Relationships
   menuCategories        MenuCategory[]

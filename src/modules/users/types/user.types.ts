@@ -1,4 +1,4 @@
-import { User } from '@prisma/client';
+import { User, UserRole } from '@prisma/client';
 
 // Public user type (excludes sensitive fields)
 export type PublicUser = Omit<User, 'password'>;
@@ -9,6 +9,7 @@ export interface CreateUserData {
   password: string;
   firstName?: string;
   lastName?: string;
+  role?: UserRole;
 }
 
 // User update data

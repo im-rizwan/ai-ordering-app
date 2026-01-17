@@ -28,3 +28,48 @@ export const createSanitizedString = (minLength = 1, maxLength = 255) => {
     .max(maxLength, `Must be at most ${maxLength} characters`)
     .transform((val) => val.replace(/\s+/g, ' ')); // Replace multiple spaces with single space
 };
+
+// Phone number validation (US format or international)
+export const phoneSchema = z
+  .string()
+  .trim()
+  .min(10, 'Phone number must be at least 10 digits')
+  .max(20, 'Phone number is too long')
+  .regex(/^[\d\s\-+()]+$/, 'Invalid phone number format');
+
+// ZIP code validation (US format)
+export const zipCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{5}(-\d{4})?$/, 'Invalid ZIP code format (use 12345 or 12345-6789)');
+
+// Price validation (non-negative decimal)
+export const priceSchema = z
+  .union([z.string(), z.number()])
+  .transform((val) => {
+    const num = typeof val === 'string' ? parseFloat(val) : val;
+    if (isNaN(num)) throw new Error('Invalid price');
+    return num;
+  })
+  .refine((val) => val >= 0, 'Price must be non-negative')
+  .refine((val) => Number.isFinite(val), 'Price must be a valid number');
+
+// Order status enum
+export const orderStatusSchema = z.enum([
+  'PENDING',
+  'CONFIRMED',
+  'PREPARING',
+  'READY',
+  'OUT_FOR_DELIVERY',
+  'COMPLETED',
+  'CANCELLED',
+]);
+
+// Order type enum
+export const orderTypeSchema = z.enum(['PICKUP', 'DELIVERY']);
+
+// Message role enum
+export const messageRoleSchema = z.enum(['AI', 'USER', 'SYSTEM']);
+
+// Modifier type enum
+export const modifierTypeSchema = z.enum(['SINGLE_SELECT', 'MULTI_SELECT']);

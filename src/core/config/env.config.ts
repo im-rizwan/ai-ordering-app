@@ -25,6 +25,10 @@ const envSchema = z.object({
 
   // Logging
   LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).default('info'),
+
+  // ElevenLabs
+  ELEVENLABS_API_KEY: z.string().min(1),
+  ELEVENLABS_AGENT_ID: z.string().min(1),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;
@@ -67,5 +71,9 @@ export const config = {
   },
   logging: {
     level: env.LOG_LEVEL,
+  },
+  elevenlabs: {
+    apiKey: env.ELEVENLABS_API_KEY,
+    agentId: env.ELEVENLABS_AGENT_ID,
   },
 };

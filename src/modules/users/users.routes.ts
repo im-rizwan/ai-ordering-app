@@ -2,14 +2,16 @@ import { Router } from 'express';
 import { UsersController } from './users.controller';
 import { validate } from '../../core/middleware/validator';
 import { authenticate } from '../../core/middleware/auth.middleware';
+import { authorize } from '../../core/middleware/authorize.middleware';
 import { createUserSchema } from './dto/create-user.dto';
 import { updateUserSchema } from './dto/update-user.dto';
 
 const router = Router();
 const controller = new UsersController();
 
-// Protected routes (require authentication)
+// Protected routes (require authentication and SUPER_ADMIN role)
 router.use(authenticate);
+router.use(authorize('SUPER_ADMIN'));
 
 /**
  * @openapi
@@ -41,6 +43,10 @@ router.use(authenticate);
  *                 type: string
  *               lastName:
  *                 type: string
+ *               role:
+ *                 type: string
+ *                 enum: [SUPER_ADMIN, RESTAURANT_OWNER]
+ *                 default: RESTAURANT_OWNER
  *     responses:
  *       201:
  *         description: User created successfully
@@ -57,6 +63,8 @@ router.use(authenticate);
  *                   type: string
  *       401:
  *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - Insufficient permissions
  *       409:
  *         description: User already exists
  */
@@ -113,6 +121,8 @@ router.post('/', validate(createUserSchema), controller.createUser);
  *                       type: integer
  *       401:
  *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - Insufficient permissions
  */
 router.get('/', controller.getAllUsers);
 
@@ -147,6 +157,8 @@ router.get('/', controller.getAllUsers);
  *                   $ref: '#/components/schemas/User'
  *       401:
  *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - Insufficient permissions
  *       404:
  *         description: User not found
  */
@@ -199,6 +211,8 @@ router.get('/:id', controller.getUser);
  *                   type: string
  *       401:
  *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - Insufficient permissions
  *       404:
  *         description: User not found
  *       409:
@@ -232,6 +246,8 @@ router.patch('/:id', validate(updateUserSchema), controller.updateUser);
  *               $ref: '#/components/schemas/SuccessResponse'
  *       401:
  *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - Insufficient permissions
  *       404:
  *         description: User not found
  */

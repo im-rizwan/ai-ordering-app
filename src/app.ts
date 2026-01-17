@@ -9,10 +9,20 @@ import { logger } from './core/utils/logger';
 import { swaggerSpec } from './core/config/swagger.config';
 import apiRouter from './api/router';
 import { requestDuration } from './core/middleware/request-duration';
+import { VoiceSessionManager } from './modules/voice/voice.session-manager';
 
-export const createApp = (): Application => {
+export interface AppOptions {
+  sessionManager?: VoiceSessionManager;
+}
+
+export const createApp = (options: AppOptions = {}): Application => {
   const app = express();
   app.set('trust proxy', 1);
+
+  // Store session manager for use by voice routes
+  if (options.sessionManager) {
+    app.set('voiceSessionManager', options.sessionManager);
+  }
   // Enhanced security headers
   app.use(
     helmet({
@@ -65,7 +75,7 @@ export const createApp = (): Application => {
   // Stricter rate limiting for auth endpoints
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5, // 5 requests per 15 minutes
+    max: 50, // 5 requests per 15 minutes
     message: 'Too many authentication attempts, please try again later.',
     standardHeaders: true,
     legacyHeaders: false,

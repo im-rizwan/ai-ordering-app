@@ -3,9 +3,18 @@ import { createApp } from './app';
 import { config } from './core/config/env.config';
 import { logger } from './core/utils/logger';
 import { connectDatabase, disconnectDatabase } from './core/database/prisma.client';
+import { VoiceSessionManager } from './modules/voice/voice.session-manager';
+import { VoiceGateway } from './modules/voice/voice.gateway';
+import { registerVoiceEventHandlers } from './modules/voice/voice.event-handlers';
 
-const app = createApp();
+// Create session manager for voice ordering
+const sessionManager = new VoiceSessionManager();
+
+const app = createApp({ sessionManager });
 const server = http.createServer(app);
+
+// Initialize voice WebSocket gateway
+let voiceGateway: VoiceGateway;
 
 // Track active connections
 let isShuttingDown = false;
@@ -15,11 +24,18 @@ const startServer = async (): Promise<void> => {
     // Connect to database first
     await connectDatabase();
 
+    // Register voice event handlers for knowledge base sync
+    registerVoiceEventHandlers();
+
+    // Initialize voice WebSocket gateway
+    voiceGateway = new VoiceGateway(server, sessionManager);
+
     // Start HTTP server
     server.listen(config.port, () => {
       logger.info(`🚀 Server running in ${config.env} mode on port ${config.port}`);
       logger.info(`📚 API Documentation: http://localhost:${config.port}/api-docs`);
       logger.info(`🏥 Health Check: http://localhost:${config.port}/health`);
+      logger.info(`🎤 Voice WebSocket: ws://localhost:${config.port}/ws/voice`);
     });
   } catch (error) {
     logger.error('Failed to start server', { error });
@@ -34,6 +50,12 @@ const gracefulShutdown = async (signal: string): Promise<void> => {
 
   isShuttingDown = true;
   logger.info(`${signal} received, starting graceful shutdown`);
+
+  // Shutdown voice gateway first
+  if (voiceGateway) {
+    voiceGateway.shutdown();
+    logger.info('Voice gateway shut down');
+  }
 
   // Stop accepting new connections
   server.close(async () => {

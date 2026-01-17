@@ -11,6 +11,7 @@ export const createUserSchema = z.object({
       .regex(/[0-9]/, 'Password must contain at least one number'),
     firstName: z.string().min(1).optional(),
     lastName: z.string().min(1).optional(),
+    role: z.enum(['SUPER_ADMIN', 'RESTAURANT_OWNER']).optional(),
   }),
 });
 

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AuthController } from './auth.controller';
 import { validate } from '../../core/middleware/validator';
 import { authenticate } from '../../core/middleware/auth.middleware';
+import { authorize } from '../../core/middleware/authorize.middleware';
 import { registerSchema } from './dto/register.dto';
 import { loginSchema } from './dto/login.dto';
 import { refreshTokenSchema } from './dto/refresh-token.dto';
@@ -15,8 +16,10 @@ const controller = new AuthController();
  *   post:
  *     tags:
  *       - Authentication
- *     summary: Register a new user
- *     description: Create a new user account and return authentication tokens
+ *     summary: Register a new user (Admin only)
+ *     description: Create a new user account. Requires SUPER_ADMIN authentication.
+ *     security:
+ *       - BearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -58,6 +61,18 @@ const controller = new AuthController();
  *                 message:
  *                   type: string
  *                   example: User registered successfully
+ *       401:
+ *         description: Unauthorized - No token provided
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Forbidden - Insufficient permissions
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  *       409:
  *         description: User already exists
  *         content:
@@ -71,7 +86,7 @@ const controller = new AuthController();
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/register', validate(registerSchema), controller.register);
+router.post('/register', authenticate, authorize('SUPER_ADMIN'), validate(registerSchema), controller.register);
 
 /**
  * @openapi
